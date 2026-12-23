@@ -1,11 +1,371 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-HK">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Design</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>九巴即時到站時間查詢 (官方真實數據)</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1e293b; --panel-2: #111827; --border: #334155;
+      --text: #f8fafc; --muted: #94a3b8; --kmb: #ef4444; --green: #22c55e; --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang HK", "Noto Sans TC", sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.5; min-height: 100vh; padding: 18px 16px 40px;
+    }
+    .container { max-width: 960px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 10px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .kmb-tag {
+      background: var(--kmb); color: #fff; font-weight: 800; font-size: 0.78rem;
+      padding: 3px 8px; border-radius: 6px; letter-spacing: 0.5px;
+    }
+    h1 { font-size: 1.2rem; font-weight: 700; }
+    .badge {
+      font-size: 0.72rem; padding: 2px 8px; border-radius: 999px;
+      background: rgba(34,197,94,0.15); color: #4ade80; border: 1px solid rgba(34,197,94,0.35);
+    }
+    .search-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;
+      background: var(--panel); padding: 12px; border-radius: 12px; border: 1px solid var(--border);
+    }
+    input, select, button {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 12px; font-size: 0.9rem; outline: none;
+    }
+    input[type="text"] { width: 140px; text-transform: uppercase; font-weight: 700; letter-spacing: 1px; }
+    button { cursor: pointer; transition: 0.15s; }
+    button.primary { background: var(--kmb); border-color: var(--kmb); color: #fff; font-weight: 600; }
+    button.primary:hover { filter: brightness(1.1); }
+    button.ghost:hover { border-color: var(--accent); }
+    .quick-routes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; align-items: center; }
+    .quick-routes span { font-size: 0.8rem; color: var(--muted); margin-right: 4px; }
+    .chip {
+      padding: 4px 10px; font-size: 0.8rem; border-radius: 999px;
+      background: var(--panel); border: 1px solid var(--border); color: var(--text);
+    }
+    .chip:hover { border-color: var(--kmb); color: #fca5a5; }
+    .dir-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .dir-btn {
+      flex: 1; min-width: 220px; text-align: left; padding: 10px 14px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    }
+    .dir-btn.active { border-color: var(--kmb); background: rgba(239,68,68,0.14); }
+    .dir-btn .sub { font-size: 0.75rem; color: var(--muted); }
+    .status-row {
+      display: flex; justify-content: space-between; font-size: 0.78rem;
+      color: var(--muted); margin-bottom: 10px; padding: 0 2px;
+    }
+    .stop-list { display: flex; flex-direction: column; gap: 8px; }
+    .stop-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px 14px; cursor: pointer; transition: border-color 0.15s;
+    }
+    .stop-card:hover { border-color: #64748b; }
+    .stop-card.expanded { border-color: var(--accent); }
+    .stop-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .stop-seq {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 24px; height: 24px; border-radius: 999px; background: var(--panel-2);
+      border: 1px solid var(--border); font-size: 0.75rem; color: var(--muted); margin-right: 8px; flex-shrink: 0;
+    }
+    .stop-name { font-weight: 600; font-size: 0.96rem; display: flex; align-items: center; }
+    .eta-preview { font-size: 0.85rem; color: var(--accent); font-weight: 600; white-space: nowrap; }
+    .eta-box {
+      margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .eta-item {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--panel-2); padding: 7px 10px; border-radius: 8px; font-size: 0.88rem;
+    }
+    .eta-min { font-weight: 800; color: #4ade80; font-size: 1rem; font-variant-numeric: tabular-nums; }
+    .eta-min.soon { color: #f87171; }
+    .eta-rmk { font-size: 0.76rem; color: var(--muted); margin-left: 8px; }
+    #errBox {
+      display: none; background: rgba(239,68,68,0.18); border: 1px solid var(--kmb);
+      color: #fecaca; padding: 10px 14px; border-radius: 10px; margin-bottom: 12px; font-size: 0.85rem;
+    }
+    .empty { text-align: center; color: var(--muted); padding: 30px 12px; font-size: 0.9rem; }
+  </style>
 </head>
 <body>
-    <p>Testing</p>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <span class="kmb-tag">KMB</span>
+        <h1>九巴即時到站查詢</h1>
+        <span class="badge">官方 Open Data 即時數據</span>
+      </div>
+      <div style="font-size:0.78rem;color:var(--muted);">資料來源：data.etabus.gov.hk</div>
+    </header>
+
+    <div class="search-bar">
+      <input type="text" id="routeInput" placeholder="路線號 (如 1A)" value="1A" />
+      <button class="primary" id="searchBtn" type="button">查詢路線</button>
+      <button class="ghost" id="refreshBtn" type="button">立即刷新到站時間</button>
+      <select id="autoRefresh" style="margin-left:auto;">
+        <option value="0">手動刷新</option>
+        <option value="15000">每 15 秒更新</option>
+        <option value="30000" selected>每 30 秒更新</option>
+        <option value="60000">每 60 秒更新</option>
+      </select>
+    </div>
+
+    <div class="quick-routes">
+      <span>常用：</span>
+      <button class="chip" type="button" onclick="quickLoad('1A')">1A</button>
+      <button class="chip" type="button" onclick="quickLoad('2')">2</button>
+      <button class="chip" type="button" onclick="quickLoad('6')">6</button>
+      <button class="chip" type="button" onclick="quickLoad('101')">101</button>
+      <button class="chip" type="button" onclick="quickLoad('680')">680</button>
+      <button class="chip" type="button" onclick="quickLoad('968')">968</button>
+    </div>
+
+    <div id="errBox"></div>
+    <div class="dir-tabs" id="dirTabs"></div>
+
+    <div class="status-row">
+      <span id="statusText">請輸入路線號碼查詢</span>
+      <span id="lastUpdated">最後更新：--:--:--</span>
+    </div>
+
+    <div class="stop-list" id="stopList"></div>
+  </div>
+
+  <script>
+    const BASE = 'https://data.etabus.gov.hk/v1/transport/kmb';
+    const stopNameCache = {};
+    let currentRoute = '';
+    let routeVariants = [];
+    let selectedVariant = null;
+    let currentStops = [];
+    let expandedStopId = null;
+    let timerId = null;
+
+    function showError(msg) {
+      const el = document.getElementById('errBox');
+      if (!msg) { el.style.display = 'none'; el.textContent = ''; return; }
+      el.style.display = 'block';
+      el.textContent = msg;
+    }
+
+    function formatTime(d) {
+      return d.toLocaleTimeString('zh-HK', { hour12: false });
+    }
+
+    function minutesUntil(isoStr) {
+      if (!isoStr) return null;
+      const diff = Math.floor((new Date(isoStr).getTime() - Date.now()) / 60000);
+      return diff;
+    }
+
+    async function fetchJson(url) {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }
+
+    async function getStopName(stopId) {
+      if (stopNameCache[stopId]) return stopNameCache[stopId];
+      try {
+        const json = await fetchJson(`${BASE}/stop/${stopId}`);
+        const name = json?.data?.name_tc || stopId;
+        stopNameCache[stopId] = name;
+        return name;
+      } catch {
+        return stopId;
+      }
+    }
+
+    function quickLoad(route) {
+      document.getElementById('routeInput').value = route;
+      loadRoute(route);
+    }
+
+    async function loadRoute(rawRoute) {
+      const route = (rawRoute || '').trim().toUpperCase();
+      if (!route) return;
+      showError('');
+      document.getElementById('statusText').textContent = `載入路線 ${route} 資料中...`;
+      document.getElementById('dirTabs').innerHTML = '';
+      document.getElementById('stopList').innerHTML = '';
+      expandedStopId = null;
+
+      try {
+        const [outRes, inRes] = await Promise.all([
+          fetchJson(`${BASE}/route/${route}/outbound/1`).catch(() => ({ data: null })),
+          fetchJson(`${BASE}/route/${route}/inbound/1`).catch(() => ({ data: null }))
+        ]);
+
+        routeVariants = [];
+        if (outRes?.data?.orig_tc) routeVariants.push({ ...outRes.data, dirApi: 'outbound', bound: 'O' });
+        if (inRes?.data?.orig_tc) routeVariants.push({ ...inRes.data, dirApi: 'inbound', bound: 'I' });
+
+        if (!routeVariants.length) {
+          showError(`搵唔到九巴路線「${route}」，請檢查號碼是否正確（注意：城巴／新巴獨家線唔會喺度出現）。`);
+          document.getElementById('statusText').textContent = '無相關路線';
+          return;
+        }
+
+        currentRoute = route;
+        renderDirTabs();
+        await selectVariant(0);
+      } catch (err) {
+        showError(`讀取失敗：${err.message}`);
+      }
+    }
+
+    function renderDirTabs() {
+      const tabs = document.getElementById('dirTabs');
+      tabs.innerHTML = routeVariants.map((v, i) => `
+        <button class="dir-btn ${selectedVariant === v ? 'active' : ''}" type="button" onclick="selectVariant(${i})">
+          <div><strong>${v.orig_tc}</strong> → <strong>${v.dest_tc}</strong></div>
+          <div class="sub">${v.dirApi === 'outbound' ? '去程' : '回程'} · 路線 ${v.route}</div>
+        </button>
+      `).join('');
+    }
+
+    async function selectVariant(index) {
+      selectedVariant = routeVariants[index];
+      expandedStopId = null;
+      renderDirTabs();
+      document.getElementById('statusText').textContent = `載入緊 ${selectedVariant.dest_tc} 方向巴士站...`;
+
+      try {
+        const res = await fetchJson(`${BASE}/route-stop/${currentRoute}/${selectedVariant.dirApi}/${selectedVariant.service_type}`);
+        const list = res?.data || [];
+        currentStops = await Promise.all(list.map(async s => ({
+          seq: s.seq,
+          stopId: s.stop,
+          name: await getStopName(s.stop),
+          etas: null
+        })));
+        document.getElementById('statusText').textContent = `共 ${currentStops.length} 個站 · 點擊任何站睇即時到站時間`;
+        renderStops();
+        if (currentStops.length > 0) {
+          await toggleStop(currentStops[0].stopId);
+        }
+      } catch (err) {
+        showError(`載入車站失敗：${err.message}`);
+      }
+    }
+
+    async function fetchStopEta(stopObj) {
+      const res = await fetchJson(`${BASE}/eta/${stopObj.stopId}/${currentRoute}/${selectedVariant.service_type}`);
+      const list = (res?.data || []).filter(item => item.dir === selectedVariant.bound);
+      stopObj.etas = list;
+      document.getElementById('lastUpdated').textContent = `最後更新：${formatTime(new Date())}`;
+    }
+
+    async function toggleStop(stopId) {
+      if (expandedStopId === stopId) {
+        expandedStopId = null;
+        renderStops();
+        return;
+      }
+      expandedStopId = stopId;
+      const stopObj = currentStops.find(s => s.stopId === stopId);
+      if (stopObj) {
+        renderStops();
+        try {
+          await fetchStopEta(stopObj);
+          renderStops();
+        } catch (err) {
+          showError(`讀取到站時間失敗：${err.message}`);
+        }
+      }
+    }
+
+    async function refreshActiveEta() {
+      if (!expandedStopId) return;
+      const stopObj = currentStops.find(s => s.stopId === expandedStopId);
+      if (!stopObj) return;
+      try {
+        await fetchStopEta(stopObj);
+        renderStops();
+      } catch (err) {
+        showError(`刷新到站時間失敗：${err.message}`);
+      }
+    }
+
+    function renderStops() {
+      const container = document.getElementById('stopList');
+      if (!currentStops.length) {
+        container.innerHTML = `<div class="empty">暫無車站資料</div>`;
+        return;
+      }
+
+      container.innerHTML = currentStops.map(s => {
+        const isOpen = expandedStopId === s.stopId;
+        let etaHtml = '';
+        let preview = '點擊查閱';
+
+        if (s.etas && s.etas.length) {
+          const firstMin = minutesUntil(s.etas[0].eta);
+          if (firstMin !== null) preview = firstMin <= 0 ? '即將抵達' : `${firstMin} 分鐘`;
+        }
+
+        if (isOpen) {
+          if (!s.etas) {
+            etaHtml = `<div class="eta-box"><div style="color:var(--muted);font-size:0.84rem;">讀取即時數據中...</div></div>`;
+          } else if (!s.etas.length) {
+            etaHtml = `<div class="eta-box"><div style="color:var(--muted);font-size:0.84rem;">暫時未有未來班次預報</div></div>`;
+          } else {
+            etaHtml = `<div class="eta-box">` + s.etas.slice(0, 3).map(e => {
+              const m = minutesUntil(e.eta);
+              const t = e.eta ? formatTime(new Date(e.eta)) : '--:--';
+              const minText = m === null ? '暫無時間' : (m <= 0 ? '即將抵達' : `${m} 分鐘`);
+              const soonCls = (m !== null && m <= 2) ? 'soon' : '';
+              return `
+                <div class="eta-item">
+                  <div>
+                    <span class="eta-min ${soonCls}">${minText}</span>
+                    <span class="eta-rmk">${e.rmk_tc || '正常班次'}</span>
+                  </div>
+                  <div style="font-size:0.8rem;color:var(--muted);">${t}</div>
+                </div>
+              `;
+            }).join('') + `</div>`;
+          }
+        }
+
+        return `
+          <div class="stop-card ${isOpen ? 'expanded' : ''}" onclick="toggleStop('${s.stopId}')">
+            <div class="stop-header">
+              <div class="stop-name">
+                <span class="stop-seq">${s.seq}</span>
+                <span>${s.name}</span>
+              </div>
+              <div class="eta-preview">${isOpen ? '▲ 收起' : preview}</div>
+            </div>
+            ${etaHtml}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function setupTimer() {
+      if (timerId) clearInterval(timerId);
+      const ms = Number(document.getElementById('autoRefresh').value);
+      if (ms > 0) timerId = setInterval(refreshActiveEta, ms);
+    }
+
+    document.getElementById('searchBtn').addEventListener('click', () => {
+      loadRoute(document.getElementById('routeInput').value);
+    });
+    document.getElementById('routeInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') loadRoute(e.target.value);
+    });
+    document.getElementById('refreshBtn').addEventListener('click', refreshActiveEta);
+    document.getElementById('autoRefresh').addEventListener('change', setupTimer);
+
+    loadRoute('1A');
+    setupTimer();
+  </script>
 </body>
 </html>
